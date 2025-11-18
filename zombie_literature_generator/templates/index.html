@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Zombie Literature Generator</title>
+  <style>
+    body {
+      margin: 0;
+      background: #000;
+      color: #f5f5f5;
+      font-family: monospace;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    #scene {
+      position: relative;
+      width: 500px;
+      height: 300px;
+      background: #000;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    #tree,
+    #zombie,
+    #title,
+    #bubble-img,
+    #bubble-text,
+    .digit {
+      position: absolute;
+      transform: translate(-50%, -50%);
+    }
+
+    /* Tkinter-aligned positions */
+    #tree {
+      left: 150px;
+      top: 150px;
+      height: auto;
+    }
+
+    #zombie {
+      left: 118px;
+      top: 235px;
+      height: auto;
+    }
+
+    #title {
+      left: 300px;
+      top: 40px;
+      height: auto;
+    }
+
+    #bubble-img {
+      display: none;
+      height: auto;
+    }
+
+    #bubble-text {
+      width: 150px;
+      font-size: 10px;
+      white-space: pre-wrap;
+      line-height: 1.3;
+      text-align: left;
+      color: #ffffff;
+      display: none;
+      word-wrap: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .digit {
+      font-size: 24px;
+      color: #ffffff;
+      pointer-events: none;
+    }
+
+    .particle {
+      position: absolute;
+      width: 3px;
+      height: 3px;
+      background: #ffffff;
+      pointer-events: none;
+    }
+
+    .star {
+      position: absolute;
+      width: 2px;
+      height: 2px;
+      background: #ffffff;
+      opacity: 1;
+    }
+
+    /* --- FOOTER NOTE --- */
+    #footer-note {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      color: #777;
+      opacity: 0.7;
+      font-family: monospace;
+      text-align: center;
+      line-height: 1.4;
+      pointer-events: none;
+      width: 100%;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!---------------- SCENE ---------------->
+  <div id="scene">
+    <img id="tree" src="{{ url_for('static', filename='tree.png') }}">
+    <img id="zombie" src="{{ url_for('static', filename='zombie1.png') }}">
+    <img id="title" src="{{ url_for('static', filename='title.png') }}">
+    <img id="bubble-img" src="{{ url_for('static', filename='thought_bubble.png') }}">
+    <div id="bubble-text"></div>
+  </div>
+
+  <!---------------- FOOTER NOTE ---------------->
+  <div id="footer-note">
+    For anyone who hasn’t caught the joke:<br>
+    the falling digits are actually apples,<br>
+    and the zombie is Newton.<br>
+    This is how legendary literature begins —<br>
+    a moment of impact, a sudden illumination,<br>
+    and a long night of pretending the universe makes sense.
+  </div>
+
+
+  <!---------------- SCRIPT ---------------->
+  <script>
+    const scene = document.getElementById("scene");
+    const zombie = document.getElementById("zombie");
+    const bubbleImg = document.getElementById("bubble-img");
+    const bubbleText = document.getElementById("bubble-text");
+
+    let fallingDigit = null;
+    let particles = [];
+    let stars = [];
+    let zombieNormal = "{{ url_for('static', filename='zombie1.png') }}";
+    let zombieHit = "{{ url_for('static', filename='zombie2.png') }}";
+
+    function createStars() {
+      for (let i = 0; i < 20; i++) {
+        const s = document.createElement("div");
+        s.className = "star";
+        const x = 10 + Math.random() * 480;
+        const y = 10 + Math.random() * 280;
+        s.style.left = x + "px";
+        s.style.top = y + "px";
+        scene.appendChild(s);
+        stars.push(s);
+      }
+      twinkleStars();
+    }
+
+    function twinkleStars() {
+      stars.forEach(s => {
+        const r = Math.random();
+        if (r < 0.33) s.style.opacity = "1";
+        else if (r < 0.66) s.style.opacity = "0.5";
+        else s.style.opacity = "0.1";
+      });
+      setTimeout(twinkleStars, 500);
+    }
+
+    function cleanupDynamics() {
+      if (fallingDigit && fallingDigit.parentNode)
+        fallingDigit.parentNode.removeChild(fallingDigit);
+      fallingDigit = null;
+      particles.forEach(p => {
+        if (p.el && p.el.parentNode) p.el.parentNode.removeChild(p.el);
+      });
+      particles = [];
+      bubbleImg.style.display = "none";
+      bubbleText.style.display = "none";
+      zombie.src = zombieNormal;
+    }
+
+    function getZombieCenterInScene() {
+      const zr = zombie.getBoundingClientRect();
+      const sr = scene.getBoundingClientRect();
+      const cx = zr.left - sr.left + zr.width / 2;
+      const cy = zr.top - sr.top + zr.height / 2;
+      return { x: cx, y: cy };
+    }
+
+    function createDigit() {
+      const d = document.createElement("div");
+      d.className = "digit";
+      d.textContent = Math.random() < 0.5 ? "0" : "1";
+
+      const center = getZombieCenterInScene();
+      const startX = center.x;
+      const startY = 50;
+
+      d.style.left = startX + "px";
+      d.style.top = startY + "px";
+
+      scene.appendChild(d);
+      return d;
+    }
+
+    function animateDigit() {
+      const center = getZombieCenterInScene();
+      const targetY = center.y - 43;
+
+      let y = 50;
+      let velocity = 1;
+      const gravity = 1.2;
+
+      function step() {
+        velocity += gravity;
+        y += velocity;
+        if (!fallingDigit) return;
+
+        fallingDigit.style.top = y + "px";
+
+        if (y >= targetY) {
+          const x = parseFloat(fallingDigit.style.left);
+          if (fallingDigit.parentNode)
+            fallingDigit.parentNode.removeChild(fallingDigit);
+
+          fallingDigit = null;
+          createParticles(x, targetY);
+          playZombieHit();
+          showBubble();
+        } else {
+          requestAnimationFrame(step);
+        }
+      }
+      step();
+    }
+
+    function createParticles(x, y) {
+      for (let i = 0; i < 20; i++) {
+        const el = document.createElement("div");
+        el.className = "particle";
+        el.style.left = x + "px";
+        el.style.top = y + "px";
+        scene.appendChild(el);
+
+        const dx = (Math.random() - 0.5) * 6;
+        const dy = (Math.random() - 0.5) * 6;
+
+        let life = 20 + Math.random() * 10;
+        particles.push({ el, dx, dy, life });
+      }
+      animateParticles();
+    }
+
+    function animateParticles() {
+      particles.forEach(p => {
+        if (!p.el) return;
+        p.life -= 1;
+
+        if (p.life <= 0) {
+          if (p.el.parentNode) p.el.parentNode.removeChild(p.el);
+          p.el = null;
+          return;
+        }
+
+        const x = parseFloat(p.el.style.left);
+        const y = parseFloat(p.el.style.top);
+
+        p.el.style.left = (x + p.dx) + "px";
+        p.el.style.top = (y + p.dy) + "px";
+      });
+
+      particles = particles.filter(p => p.el);
+      if (particles.length > 0) requestAnimationFrame(animateParticles);
+    }
+
+    function playZombieHit() {
+      zombie.src = zombieHit;
+      setTimeout(() => { zombie.src = zombieNormal; }, 200);
+    }
+
+    function showBubble() {
+      const center = getZombieCenterInScene();
+
+      const bubbleCenterX = center.x + 180;
+      const bubbleCenterY = center.y - 110;
+
+      bubbleImg.style.left = bubbleCenterX + "px";
+      bubbleImg.style.top = bubbleCenterY + "px";
+
+      const textCenterX = bubbleCenterX;
+      const textCenterY = bubbleCenterY - 10;
+
+      bubbleText.style.left = textCenterX + "px";
+      bubbleText.style.top = textCenterY + "px";
+
+      bubbleImg.style.display = "block";
+      bubbleText.style.display = "block";
+
+      fetchSentence();
+    }
+
+    function fetchSentence() {
+      fetch("/api/sentence")
+        .then(r => r.json())
+        .then(data => {
+          bubbleText.textContent = data.sentence || "";
+        })
+        .catch(() => {
+          bubbleText.textContent = "(connection error)";
+        });
+    }
+
+    scene.addEventListener("click", () => {
+      cleanupDynamics();
+      fallingDigit = createDigit();
+      animateDigit();
+    });
+
+    createStars();
+  </script>
+</body>
+</html>
